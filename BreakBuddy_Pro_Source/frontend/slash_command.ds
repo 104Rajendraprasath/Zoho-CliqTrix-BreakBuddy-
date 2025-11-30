@@ -1,0 +1,67 @@
+// 1. SETUP CONNECTION
+catalyst_url = "https://breakbuddy-60058928795.development.catalystserverless.in/server/breakbuddy_backend"; 
+user_id = user.get("id");
+user_name = user.get("first_name");
+h_map = Map();
+h_map.put("Content-Type", "application/json");
+
+// 2. FETCH STATS
+points = 0; level = 1;
+try {
+    payload = Map(); payload.put("user_id", user_id);
+    response = invokeurl [ url : catalyst_url + "/get_stats" type : POST body : payload.toString() headers : h_map connection : "breakbuddy_connect" ];
+    
+    if(response.containKey("data")) {
+        data = response.get("data");
+        points = data.get("points");
+        level = data.get("level");
+    } else {
+        // Register
+        reg_payload = Map(); reg_payload.put("user_id", user_id); reg_payload.put("user_name", user_name);
+        invokeurl [ url : catalyst_url + "/register" type : POST body : reg_payload.toString() headers : h_map connection : "breakbuddy_connect" ];
+        return "👋 Welcome! Run /breakbuddy again.";
+    }
+} catch(e) { return "⚠️ Connection Error."; }
+
+// 3. BUILD UI
+progress = points % 100;
+bar = "⬜⬜⬜⬜⬜";
+if(progress > 20) { bar = "🟩⬜⬜⬜⬜"; }
+if(progress > 40) { bar = "🟩🟩⬜⬜⬜"; }
+if(progress > 60) { bar = "🟩🟩🟩⬜⬜"; }
+if(progress > 80) { bar = "🟩🟩🟩🟩⬜"; }
+if(progress >= 100) { bar = "🟩🟩🟩🟩🟩"; }
+
+msg_text = "### 💪 " + user_name + "'s Wellness Profile\n";
+msg_text = msg_text + "🏆 **Score:** " + points + " pts  |  ⭐ **Level:** " + level + "\n";
+msg_text = msg_text + "📊 **Next:** " + bar + " (" + progress + "%)";
+
+message = Map();
+message.put("text", msg_text);
+
+// 4. ADD ACTION BUTTONS
+buttons = List();
+
+btn_water = Map(); btn_water.put("label", "💧 Log Water"); btn_water.put("type", "+"); 
+action_water = Map(); action_water.put("type", "invoke.function");
+data_water = Map(); data_water.put("name", "breakbuddylogbtn"); 
+action_water.put("data", data_water);
+btn_water.put("action", action_water);
+buttons.add(btn_water);
+
+btn_stretch = Map(); btn_stretch.put("label", "🧘 Log Stretch"); btn_stretch.put("type", "+");
+action_stretch = Map(); action_stretch.put("type", "invoke.function");
+data_stretch = Map(); data_stretch.put("name", "breakbuddylogbtn");
+action_stretch.put("data", data_stretch);
+btn_stretch.put("action", action_stretch);
+buttons.add(btn_stretch);
+
+btn_walk = Map(); btn_walk.put("label", "🚶 Log Walk"); btn_walk.put("type", "+");
+action_walk = Map(); action_walk.put("type", "invoke.function");
+data_walk = Map(); data_walk.put("name", "breakbuddylogbtn");
+action_walk.put("data", data_walk);
+btn_walk.put("action", action_walk);
+buttons.add(btn_walk);
+
+message.put("buttons", buttons);
+return message;

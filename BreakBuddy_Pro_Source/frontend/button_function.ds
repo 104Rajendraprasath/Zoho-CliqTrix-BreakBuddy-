@@ -1,0 +1,196 @@
+// 1. IDENTIFY SOURCE & ACTIVITY
+activity = "";
+is_widget = false;
+
+// Check Widget ID
+if(target.containKey("id")){
+	activity = target.get("id");
+	is_widget = true;
+}
+// Check Chat Label
+else if(target.containKey("label")) {
+    label_text = target.get("label");
+    if(label_text.contains("Water")) { activity = "Water"; }
+    else if(label_text.contains("Stretch")) { activity = "Stretch"; }
+    else if(label_text.contains("Walk")) { activity = "Walk"; }
+    else { activity = "Activity"; }
+    is_widget = false;
+}
+
+// 2. SETUP CONNECTION
+catalyst_url = "https://breakbuddy-60058928795.development.catalystserverless.in/server/breakbuddy_backend";
+user_id = user.get("id");
+user_name = user.get("first_name");
+h_map = Map();
+h_map.put("Content-Type", "application/json");
+
+// ============================================================
+// CASE A: JOINING A TEAM
+// ============================================================
+if(activity.contains("Join_")) {
+    team_name = activity.replaceAll("Join_", "");
+    try {
+        join_p = Map();
+        join_p.put("user_id", user_id);
+        join_p.put("team_name", team_name);
+        invokeurl [ url : catalyst_url + "/join_team" type : POST body : join_p.toString() headers : h_map connection : "breakbuddy_connect" ];
+    } catch(e) {}
+    // RELOAD WIDGET
+    return { "type": "applet", "action": "reload" };
+}
+
+// ============================================================
+// CASE B: TOGGLING DND (OPTIMISTIC UI)
+// ============================================================
+if(activity == "ToggleDND") {
+    
+    // Fetch current state
+    dnd_state = false;
+    try {
+        stats_p = Map(); stats_p.put("user_id", user_id);
+        resp = invokeurl [ url : catalyst_url + "/get_stats" type : POST body : stats_p.toString() headers : h_map connection : "breakbuddy_connect" ];
+        if(resp.containKey("data") && resp.get("data").containKey("dnd")) {
+            dnd_state = resp.get("data").get("dnd");
+        }
+    } catch(e) {}
+
+    // Flip it locally
+    new_dnd = false;
+    if(dnd_state == false) { new_dnd = true; }
+    
+    // Send to backend
+    try {
+        dnd_p = Map();
+        dnd_p.put("user_id", user_id);
+        dnd_p.put("activity_type", "ToggleDND");
+        invokeurl [ url : catalyst_url + "/log_activity" type : POST body : dnd_p.toString() headers : h_map connection : "breakbuddy_connect" ];
+    } catch(e) {}
+    
+    dnd = new_dnd;
+    
+    // Fetch stats to keep score visible
+    current_points = 0; level = 1; streak = 0;
+    try {
+        if(resp.containKey("data")) {
+            d = resp.get("data");
+            current_points = d.get("points").toLong();
+            if(d.containKey("streak")) { streak = d.get("streak"); }
+        }
+    } catch(e) {}
+    
+    new_points = current_points;
+    new_level = (new_points / 100).floor() + 1;
+    new_progress = new_points % 100;
+}
+else 
+{
+    // ============================================================
+    // CASE C: LOGGING ACTIVITY (Water/Stretch/Walk)
+    // ============================================================
+    
+    // 3. FETCH CURRENT STATE FIRST
+    current_points = 0; level = 1; streak = 0; dnd = false;
+    
+    try {
+        stats_p = Map();
+        stats_p.put("user_id", user_id);
+        response = invokeurl [ url : catalyst_url + "/get_stats" type : POST body : stats_p.toString() headers : h_map connection : "breakbuddy_connect" ];
+        
+        if(response.containKey("data")){
+            data = response.get("data");
+            current_points = data.get("points").toLong();
+            if(data.containKey("streak")) { streak = data.get("streak"); }
+            if(data.containKey("dnd")) { dnd = data.get("dnd"); }
+        }
+    } catch(e) { }
+
+    // 4. APPLY UPDATES LOCALLY
+    points_to_add = 10;
+    if(activity == "Water") { points_to_add = 10; }
+    else if(activity == "Stretch") { points_to_add = 15; }
+    else if(activity == "Walk") { points_to_add = 20; }
+    
+    new_points = current_points + points_to_add;
+    new_level = (new_points / 100).floor() + 1;
+    new_progress = new_points % 100;
+    
+    // Log Points to Backend
+    try {
+        log_p = Map();
+        log_p.put("user_id", user_id);
+        log_p.put("activity_type", activity);
+        
+        log_resp = invokeurl [ url : catalyst_url + "/log_activity" type : POST body : log_p.toString() headers : h_map connection : "breakbuddy_connect" ];
+        
+        // CHECK FOR COOLDOWN FAILURE
+        if(log_resp.containKey("status") && log_resp.get("status") == "failure") {
+            return { "type": "banner", "status": "failure", "text": log_resp.get("message") };
+        }
+        // If success, check if streak updated
+        if(log_resp.containKey("streak")) { streak = log_resp.get("streak"); }
+    } catch(e) {}
+}
+
+// 5. RETURN RESPONSE
+if(is_widget == false) {
+    return {"type":"banner","status":"success","text":"✅ Logged " + activity + "! New Score: " + new_points};
+}
+else {
+    // Widget Redraw
+    elements = List();
+    
+    if(dnd == true) {
+        elements.add({"type":"text","text":"🔕 **Do Not Disturb is ON**"});
+        elements.add({"type":"divider"});
+    }
+
+    elements.add({"type":"title","text":"👋 Hi " + user_name + "!"});
+    elements.add({"type":"text","text":"🏆 **Score:** " + new_points + "  |  ⭐ **Level:** " + new_level + "  |  🔥 **Streak:** " + streak + " Days"});
+
+    bar = "⬜⬜⬜⬜⬜";
+    if(new_progress > 20) { bar = "🟩⬜⬜⬜⬜"; }
+    if(new_progress > 40) { bar = "🟩🟩⬜⬜⬜"; }
+    if(new_progress > 60) { bar = "🟩🟩🟩⬜⬜"; }
+    if(new_progress > 80) { bar = "🟩🟩🟩🟩⬜"; }
+    if(new_progress >= 100) { bar = "🟩🟩🟩🟩🟩"; }
+
+    elements.add({"type":"text","text":"**Progress:** " + new_progress + "% \n" + bar});
+    elements.add({"type":"divider"});
+    elements.add({"type":"text","text":"**Quick Actions:**"});
+
+    btns = List();
+    btns.add({"label":"💧 Water","type":"invoke.function","name":"breakbuddylogbtn","id":"Water"});
+    btns.add({"label":"🧘 Stretch","type":"invoke.function","name":"breakbuddylogbtn","id":"Stretch"});
+    btns.add({"label":"🚶 Walk","type":"invoke.function","name":"breakbuddylogbtn","id":"Walk"});
+    elements.add({"type":"buttons","buttons":btns});
+    
+    elements.add({"type":"divider"});
+    dnd_btns = List();
+    if(dnd == true) {
+        dnd_btns.add({"label":"🔔 Enable Reminders","type":"invoke.function","name":"breakbuddylogbtn","id":"ToggleDND"});
+    } else {
+        dnd_btns.add({"label":"🔕 Disable Reminders (DND)","type":"invoke.function","name":"breakbuddylogbtn","id":"ToggleDND"});
+    }
+    elements.add({"type":"buttons","buttons":dnd_btns});
+
+    header = {"title":"BreakBuddy","navigation":"new"};
+    
+    // TABS LIST
+    tabsList = List();
+    tabsList.add({"label":"Home","id":"home"});
+    tabsList.add({"label":"Teams","id":"teams"});
+    tabsList.add({"label":"Leaderboard","id":"leaderboard"});
+    tabsList.add({"label":"Badges","id":"badges"});
+    
+    sections = List();
+    sections.add({"id":"main_section","elements":elements});
+
+    return {
+        "type":"applet",
+        "header":header,
+        "tabs":tabsList,
+        "active_tab":"home",
+        "sections":sections,
+        "footer":{"text":"Updated!"}
+    };
+}

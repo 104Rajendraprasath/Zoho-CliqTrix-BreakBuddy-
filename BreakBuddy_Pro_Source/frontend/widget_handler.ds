@@ -1,0 +1,183 @@
+// 1. CONFIGURATION & TAB LOGIC
+header = {"title":"BreakBuddy","navigation":"new"};
+tabsList = List();
+tabsList.add({"label":"Home","id":"home"});
+tabsList.add({"label":"Teams","id":"teams"});
+tabsList.add({"label":"Leaderboard","id":"leaderboard"});
+tabsList.add({"label":"Badges","id":"badges"});
+
+// Detect Active Tab
+active_tab = "home";
+if(target.containKey("id"))
+{
+	tab_id = target.get("id");
+	if(tab_id == "home" || tab_id == "leaderboard" || tab_id == "badges" || tab_id == "teams")
+	{
+		active_tab = tab_id;
+	}
+}
+
+// 2. SETUP CONNECTION
+// REPLACE WITH YOUR CATALYST URL
+catalyst_url = "https://breakbuddy-60058928795.development.catalystserverless.in/server/breakbuddy_backend";
+user_id = user.get("id");
+user_name = user.get("first_name");
+h_map = Map();
+h_map.put("Content-Type","application/json");
+
+// 3. FETCH DATA (Runs for ALL tabs)
+points = 0; level = 1; progress = 0; streak = 0; dnd = false; needs_break = false; my_dept = "";
+
+try 
+{
+	payload = Map();
+	payload.put("user_id",user_id);
+	
+	response = invokeurl
+	[
+		url :catalyst_url + "/get_stats"
+		type :POST
+		body:payload.toString()
+		headers:h_map
+		connection:"breakbuddy_connect"
+	];
+	
+	if(response.containKey("data"))
+	{
+		data = response.get("data");
+		points = data.get("points");
+		level = data.get("level");
+		progress = data.get("progress");
+		if(data.containKey("streak")) { streak = data.get("streak"); }
+		if(data.containKey("dnd")) { dnd = data.get("dnd"); }
+		if(data.containKey("needs_break")) { needs_break = data.get("needs_break"); }
+        if(data.containKey("department")) { my_dept = data.get("department"); }
+	}
+}
+catch (e) { }
+
+// 4. BUILD UI BASED ON ACTIVE TAB
+elements = List();
+
+if(active_tab == "home")
+{
+	// --- HOME TAB ---
+	if(dnd == true) {
+		elements.add({"type":"text","text":"🔕 **Do Not Disturb is ON**"});
+		elements.add({"type":"divider"});
+	}
+	else if(needs_break == true) {
+		elements.add({"type":"text","text":"🔔 **Reminder:** Time to hydrate!"});
+		elements.add({"type":"divider"});
+	}
+
+	elements.add({"type":"title","text":"👋 Hi " + user_name + "!"});
+	elements.add({"type":"text","text":"🏆 **Score:** " + points + "  |  ⭐ **Level:** " + level + "  |  🔥 **Streak:** " + streak + " Days"});
+    
+    if(my_dept != "") {
+		elements.add({"type":"text","text":"🏢 **Team:** " + my_dept});
+	}
+
+	// Progress Bar
+	bar = "⬜⬜⬜⬜⬜";
+	if(progress > 20) { bar = "🟩⬜⬜⬜⬜"; }
+	if(progress > 40) { bar = "🟩🟩⬜⬜⬜"; }
+	if(progress > 60) { bar = "🟩🟩🟩⬜⬜"; }
+	if(progress > 80) { bar = "🟩🟩🟩🟩⬜"; }
+	if(progress >= 100) { bar = "🟩🟩🟩🟩🟩"; }
+
+	elements.add({"type":"text","text":"**Progress:** " + progress + "% \n" + bar});
+	elements.add({"type":"divider"});
+	elements.add({"type":"text","text":"**Quick Actions:**"});
+
+	buttons_list = List();
+	buttons_list.add({"label":"💧 Water","type":"invoke.function","name":"breakbuddylogbtn","id":"Water"});
+	buttons_list.add({"label":"🧘 Stretch","type":"invoke.function","name":"breakbuddylogbtn","id":"Stretch"});
+	buttons_list.add({"label":"🚶 Walk","type":"invoke.function","name":"breakbuddylogbtn","id":"Walk"});
+	elements.add({"type":"buttons","buttons":buttons_list});
+
+	// DND Toggle
+	elements.add({"type":"divider"});
+	dnd_btns = List();
+	if(dnd == true) {
+		dnd_btns.add({"label":"🔔 Enable Reminders","type":"invoke.function","name":"breakbuddylogbtn","id":"ToggleDND"});
+	} else {
+		dnd_btns.add({"label":"🔕 Disable Reminders","type":"invoke.function","name":"breakbuddylogbtn","id":"ToggleDND"});
+	}
+	elements.add({"type":"buttons","buttons":dnd_btns});
+}
+else if(active_tab == "teams")
+{
+	// --- TEAMS TAB ---
+	if(my_dept == "") {
+		elements.add({"type":"title","text":"⚔️ Choose your Faction"});
+		elements.add({"type":"text","text":"Join a department to compete in the Department Wars!"});
+		elements.add({"type":"divider"});
+		team_btns = List();
+		team_btns.add({"label":"🛠️ Engineering","type":"invoke.function","name":"breakbuddylogbtn","id":"Join_Engineering"});
+		team_btns.add({"label":"📢 Marketing","type":"invoke.function","name":"breakbuddylogbtn","id":"Join_Marketing"});
+		team_btns.add({"label":"💼 Sales","type":"invoke.function","name":"breakbuddylogbtn","id":"Join_Sales"});
+		team_btns.add({"label":"👥 HR","type":"invoke.function","name":"breakbuddylogbtn","id":"Join_HR"});
+		elements.add({"type":"buttons","buttons":team_btns});
+	} else {
+		elements.add({"type":"title","text":"🏢 Department Wars"});
+		elements.add({"type":"text","text":"You are fighting for: **" + my_dept + "**"});
+		elements.add({"type":"divider"});
+		try {
+			tr_resp = invokeurl [ url :catalyst_url + "/get_team_leaderboard" type :POST body:"{}" headers:h_map connection:"breakbuddy_connect" ];
+			if(tr_resp.containKey("data")) {
+				teams = tr_resp.get("data");
+				rank = 1;
+				for each t in teams {
+					icon = "🛡️";
+					if(rank == 1) { icon = "👑"; }
+					elements.add({"type":"text","text":rank + ". " + icon + " **" + t.get("name") + "** : " + t.get("points") + " pts"});
+					rank = rank + 1;
+				}
+			}
+		} catch (e) {
+			elements.add({"type":"text","text":"Loading..."});
+		}
+	}
+}
+else if(active_tab == "leaderboard")
+{
+	// --- LEADERBOARD TAB ---
+	elements.add({"type":"title","text":"🏆 Top Wellness Warriors"});
+	try {
+		lb_resp = invokeurl [ url :catalyst_url + "/get_leaderboard" type :POST body:"{}" headers:h_map connection:"breakbuddy_connect" ];
+		if(lb_resp.containKey("data")) {
+			leaders = lb_resp.get("data");
+			rank = 1;
+			for each p in leaders {
+				icon = "👤";
+				if(rank == 1) { icon = "🥇"; }
+				if(rank == 2) { icon = "🥈"; }
+				if(rank == 3) { icon = "🥉"; }
+				elements.add({"type":"text","text":rank + ". " + icon + " **" + p.get("name") + "** (" + p.get("points") + " pts)"});
+				rank = rank + 1;
+			}
+		}
+	} catch (e) {
+		elements.add({"type":"text","text":"⚠️ Could not fetch rankings."});
+	}
+}
+else if(active_tab == "badges")
+{
+	// --- BADGES TAB ---
+	elements.add({"type":"title","text":"Your Achievements"});
+	elements.add({"type":"text","text":"✅ **First Step** (Joined)"});
+	if(points >= 50) { elements.add({"type":"text","text":"✅ **Hydrated Hero** (50+ pts)"}); }
+	else { elements.add({"type":"text","text":"🔒 *Hydrated Hero (50 pts)*"}); }
+	
+	if(points >= 100) { elements.add({"type":"text","text":"✅ **Wellness Ninja** (100+ pts)"}); }
+	else { elements.add({"type":"text","text":"🔒 *Wellness Ninja (100 pts)*"}); }
+	
+	if(points >= 500) { elements.add({"type":"text","text":"✅ **Zen Master** (500+ pts)"}); }
+	else { elements.add({"type":"text","text":"🔒 *Zen Master (500 pts)*"}); }
+}
+
+// 5. RETURN RESPONSE
+sections = List();
+sections.add({"id":"main_section","elements":elements});
+return {"type":"applet","header":header,"tabs":tabsList,"active_tab":active_tab,"sections":sections,"footer":{"text":"Stay Consistent!"}};

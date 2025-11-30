@@ -1,0 +1,13 @@
+// 1. Extract Data
+msg_text = body.get("text");
+
+if(msg_text == null) {
+	msg_text = "Time for a break!";
+}
+
+// 2. SEND TO CHANNEL
+channel_unique_name = "breaklogs"; // Your Channel Name
+
+zoho.cliq.postToChannel(channel_unique_name, "📢 **REMINDER:** " + msg_text);
+
+return Map();

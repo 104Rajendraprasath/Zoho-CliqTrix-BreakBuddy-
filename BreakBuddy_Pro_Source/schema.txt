@@ -1,0 +1,23 @@
+Table: BB_Users
+- cliq_user_id (VarChar, Unique)
+- full_name (VarChar)
+- total_points (Int)
+- streak_count (Int)
+- last_active_date (VarChar)
+- dnd_enabled (Boolean)
+- department (VarChar)
+
+Table: BB_Activity_Logs
+- log_id (BigInt)
+- activity_type (VarChar)
+- logged_at (DateTime)
+- user_ref (ForeignKey -> BB_Users)
+
+Table: BB_Teams
+- team_name (VarChar)
+- team_score (Int)
+
+Table: BB_Badges
+- badge_name (VarChar)
+- earned_date (DateTime)
+- user_ref (ForeignKey -> BB_Users)

@@ -1,0 +1,8 @@
+{
+  "name": "breakbuddy_backend",
+  "version": "1.0.0",
+  "dependencies": {
+    "zcatalyst-sdk-node": "latest",
+    "express": "latest"
+  }
+}
